@@ -1,0 +1,34 @@
+From e6ac3fabcef1e719780cc1cae937e5266f69319c Mon Sep 17 00:00:00 2001
+From: spotUP <retroranksmail@gmail.com>
+Date: Tue, 1 Dec 2026 08:58:08 +0100
+Subject: [PATCH 63/63] upkg: upkg_command_index derives its option string from
+ short_options
+
+It passed a copied literal to getopt_long, so a new upkg option added to
+short_options would be missed when looking for the browse sub-command.
+---
+ src/opkg.c | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/src/opkg.c b/src/opkg.c
+index 61e2cb0..3160372 100644
+--- a/src/opkg.c
++++ b/src/opkg.c
+@@ -613,10 +613,13 @@ static void usage(int status)
+ static int upkg_command_index(int argc, char **argv)
+ {
+     int c, idx, saved_optind = optind, saved_opterr = opterr;
++    char posix_options[64]; /* "+" + short_options: the leading + stops at the first non-option */
++
++    snprintf(posix_options, sizeof(posix_options), "+%s", short_options);
+ 
+     opterr = 0;
+     optind = 1;
+-    while ((c = getopt_long(argc, argv, "+Ad:f:no:p:l:t:vV::", long_options, NULL)) != -1)
++    while ((c = getopt_long(argc, argv, posix_options, long_options, NULL)) != -1)
+         ;
+     idx = optind < argc ? optind : -1;
+     optind = saved_optind;
+-- 
+2.50.1 (Apple Git-155)
+
