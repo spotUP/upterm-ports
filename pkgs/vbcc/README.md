@@ -2,7 +2,7 @@
 
 The vbcc C compiler, vasm and vlink as the authors built them for AmigaOS 68k:
 vbcc 0.9h patch2 (vbcc_bin_amigaos68k.lha, 2022-03-23) and the target archive
-vbcc_target_m68k-amigaos.lha (2022-05-22). No build from source: `make vbcc` fetches both
+vbcc_target_m68k-amiga.lha (2022-05-22). No build from source: `make vbcc` fetches both
 archives from http://phoenix.owl.de/vbcc/current/, checks their SHA-256 (pinned in
 `recipe.mk`), unpacks them unmodified and merges the two trees into one drawer,
 `build/sysroot/UP-Term/vbcc`, next to our own files: `config/upterm68k` (generated from
