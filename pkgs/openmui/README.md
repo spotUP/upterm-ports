@@ -1,8 +1,9 @@
 # openmui
 
-OpenMUI 1.0 (https://github.com/creep-ltx/openmui, Tobias Karlsson): a free
+OpenMUI 1.1b3 (https://github.com/creep-ltx/openmui, Tobias Karlsson): a free
 replacement for MUI on AmigaOS 3.1+, 68000 and up, no FPU, no keyfile. The recipe
-installs the author's release archive `up-opmui.lha` unmodified into
+installs the release archive `OpenMUI-1.1b3-2026.12.03-amigaos3-m68k.lha`
+(spotUP/openmui release up-release-20261203, commit d69e4e0f) unmodified into
 `build/sysroot/UP-Term/openmui`.
 
 ## What is in the drawer
