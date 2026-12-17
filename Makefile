@@ -4,6 +4,7 @@
 
 .DEFAULT_GOAL := help
 include mk/common.mk
+include mk/amissl.mk
 
 PKGS := $(sort $(patsubst pkgs/%/recipe.mk,%,$(wildcard pkgs/*/recipe.mk)))
 include $(foreach p,$(PKGS),pkgs/$(p)/recipe.mk)
@@ -24,9 +25,15 @@ sysroot: ixcompat ncurses
 # host tests of the build tools (m68k_scan.py's flow rules)
 test:
 	python3 tools/test_m68k_scan.py
+	sh tools/test_m68k_cc.sh
 	sh tools/test_recipe_var.sh
+	sh tools/test_upterm_root.sh
 	sh tools/test_check_bin.sh
 	sh tools/test_kit_stage.sh
+	sh tools/test_bitchx_parallel.sh
+	sh tools/test_fetched_no_lha.sh
+	sh tools/test_patches.sh
+	sh tools/test_amisslstubs_no_poll.sh
 	cc -Wall -Wextra -o build/test_chrome pkgs/upkg-ui/src/test_chrome.c pkgs/upkg-ui/src/chrome.c && build/test_chrome
 
 sizes:

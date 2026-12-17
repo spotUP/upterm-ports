@@ -24,18 +24,24 @@ typedef struct {
 	wchar_t init[UI_MAX_INPUT];
 	entry *entries;
 	int nentries;
+	const unsigned *entry_flags; /* optional, one CH_ENTRY_* (chrome.h) per entry: what the menu footer offers; NULL is the plain footer */
 } ui_opts;
 
 extern ui_opts ui_opt;
 
 /* The OSD style (ui_osd): a launcher look for a menu in a borderless window. No masthead, rail,
- * frame or footer. Row 0 is the filter line, the next UI_OSD_GAP_LINES rows are a gap, then one
- * menu entry per row; the selected row is a bar across the full width. Text sits UI_OSD_PAD cells
- * from the left edge. A caller sizing its window for n entries needs
- * UI_OSD_HEAD_LINES + n rows and its widest "tag  item" line + 2 * UI_OSD_PAD columns. */
+ * frame or footer. UI_OSD_TOP_LINES blank rows come first, then the filter line, the next
+ * UI_OSD_GAP_LINES rows are a gap, then one menu entry per row, then UI_OSD_BOTTOM_LINES blank
+ * rows; the selected row is a bar across the full width. Text sits UI_OSD_PAD cells from the left
+ * edge and an entry's item (a group's ">") is right-aligned, UI_OSD_PAD cells from the right edge.
+ * A caller sizing its window for n entries needs UI_OSD_HEAD_LINES + n + UI_OSD_BOTTOM_LINES rows
+ * and its widest "tag  item" line + 2 * UI_OSD_PAD columns. */
+#define UI_OSD_PAD_LINES    1 /* blank rows of vertical padding: a cell is about twice as tall as wide, so one row looks as wide as UI_OSD_PAD (2) cells (measured 16 px by 16 px on the rig) */
+#define UI_OSD_TOP_LINES    UI_OSD_PAD_LINES /* above the filter line */
 #define UI_OSD_FILTER_LINES 1 /* the filter line */
 #define UI_OSD_GAP_LINES    1 /* blank rows between the filter line and the first entry */
-#define UI_OSD_HEAD_LINES   (UI_OSD_FILTER_LINES + UI_OSD_GAP_LINES)
+#define UI_OSD_BOTTOM_LINES UI_OSD_PAD_LINES /* below the last entry row */
+#define UI_OSD_HEAD_LINES   (UI_OSD_TOP_LINES + UI_OSD_FILTER_LINES + UI_OSD_GAP_LINES)
 #define UI_OSD_PAD          2 /* cells of padding left of the text (and right of it) */
 
 /* Turn the OSD style on or off. Set before the menu is shown; default off (the framed look). */
@@ -54,6 +60,13 @@ const char *ui_init_buttons(void);
 
 /* run the widget ui_opt describes: 0 accepted, 1 No, 255 Escape, EXIT_NO_TERMINAL */
 int ui_run(void);
+/* fn runs once each tick while a widget waits for a key; a nonzero return ends ui_run with
+ * UI_TICK, keeping ui_selected() and the filter as they were. NULL turns it off. */
+#define UI_TICK 4
+void ui_on_tick(int (*fn)(void *ctx), void *ctx);
+/* fn runs after a key moved a menu's cursor (arrows, Home, End, PageUp/Down, first-letter jump), before the
+ * redraw; ui_selected() is the new row. NULL turns it off; ui_stop clears it, as it clears the tick. */
+void ui_on_move(void (*fn)(void *ctx), void *ctx);
 /* the same for a widget of KIND on the screen already up: prompt and buttons replace ui_opt's;
  * 2 when the buttons are bad */
 int ui_view(int kind, const char *prompt, const char *buttons);
@@ -70,6 +83,27 @@ void ui_program_line(const char *s);
 void ui_program_done(void);
 /* programbox from stdin or a pipe: begin, lines to the end, done */
 void ui_read_lines(FILE *in);
+
+/* A tick callback (ui_on_tick) that changed what is drawn calls this: the widget is redrawn after the
+ * tick, not only after a key. Without it the tick moves the rail and nothing else. */
+void ui_invalidate(void);
+/* textbox and programbox: keep the last page in view as lines are added. Up, PageUp and Home release
+ * it; End, or Down/PageDown reaching the last page, take it up again. ui_follow(0) turns it off.
+ * Off (the default) the keys scroll as before; ui_clear_lines and ui_prepare turn it off. */
+void ui_follow(int on);
+/* a status text in the footer, right-aligned next to the key hints (which give way when the line is
+ * short); ST picks the colour. NULL or UI_ST_NONE with no text: the footer is the key hints alone.
+ * The text is copied and belongs to the current view: opening the next view (ui_view)
+ * clears it. */
+enum { UI_ST_NONE, UI_ST_DIM, UI_ST_OK, UI_ST_FAIL };
+void ui_status(const char *text, int st);
+
+/* menu hotkeys: put this byte (Ctrl-B) in ui_opt.hotkeys and the Left arrow ends the menu with
+ * ui_hotkey() == UI_HOTKEY_LEFT, as Backspace does with 8 or 127. Without it Left does nothing. */
+#define UI_HOTKEY_LEFT 2
+/* the same for the Right arrow: put this byte (Ctrl-F) in ui_opt.hotkeys and Right ends the menu with
+ * ui_hotkey() == UI_HOTKEY_RIGHT. Without it Right does nothing, so upkg browse is unchanged. */
+#define UI_HOTKEY_RIGHT 6
 
 /* what the last widget answered */
 int ui_hotkey(void);              /* the --hotkeys key that ended a menu, 0 for Enter */

@@ -159,16 +159,129 @@ int main(void)
 		eqi("widest none", ch_widest(pairs, 0, 2, 0), 0);
 	}
 
-	/* OSD layout: filter line row 0, one gap row, entries from row 2, bar over the full width */
+	/* OSD layout: a blank row, the filter line, one gap row, entries, a blank row; bar over the
+	 * full width; items end pad cells from the right edge */
 	{
-		ch_osd o = ch_osd_layout(12, 40, 1, 1, 2);
-		eqi("osd filter row", o.filter_row, 0);
-		eqi("osd first entry row", o.first_row, 2);
-		eqi("osd entry rows", o.rows, 10);
+		ch_osd o = ch_osd_layout(16, 40, 1, 1, 1, 1, 2);
+		eqi("osd filter row", o.filter_row, 1);
+		eqi("osd first entry row", o.first_row, 3);
+		eqi("osd entry rows", o.rows, 12);
 		eqi("osd bar x", o.bar_x, 0);
 		eqi("osd bar width", o.bar_w, 40);
 		eqi("osd text x", o.text_x, 2);
-		eqi("osd tiny screen keeps one row", ch_osd_layout(1, 40, 1, 1, 2).rows, 1);
+		eqi("osd item end", o.item_end, 38);
+		eqi("osd tiny screen keeps one row", ch_osd_layout(1, 40, 1, 1, 1, 1, 2).rows, 1);
+	}
+
+	/* menu footer per selected entry: Enter reads Launch only for an entry with a launch command;
+	 * Delete: Remove only for an installed one; flags 0 is the plain menu footer */
+	{
+		ch_hint h[6];
+		char b[128];
+		ch_foot f;
+		int n = ch_menu_hints(h, 0);
+
+		f = ch_footer_fit(h, n, "", -1);
+		ch_footer_text(b, sizeof b, h, n, "", f);
+		eq("menu hints plain", b, "Up/Down: Move  Enter: Accept  Escape: Cancel");
+		n = ch_menu_hints(h, CH_ENTRY_INSTALLED);
+		f = ch_footer_fit(h, n, "", -1);
+		ch_footer_text(b, sizeof b, h, n, "", f);
+		eq("menu hints installed", b, "Up/Down: Move  Enter: Accept  Delete: Remove  Escape: Cancel");
+		n = ch_menu_hints(h, CH_ENTRY_INSTALLED | CH_ENTRY_LAUNCH);
+		f = ch_footer_fit(h, n, "", -1);
+		ch_footer_text(b, sizeof b, h, n, "", f);
+		eq("menu hints launch", b, "Up/Down: Move  Enter: Launch  Delete: Remove  Escape: Cancel");
+		/* bulk keys: Move makes room; at 76 columns Delete is the hint that gives way */
+		n = ch_menu_hints(h, CH_ENTRY_BULK);
+		f = ch_footer_fit(h, n, "", -1);
+		ch_footer_text(b, sizeof b, h, n, "", f);
+		eq("menu hints bulk", b, "Enter: Accept  Shift+I: Install All  Shift+U: Update All  Escape: Cancel");
+		n = ch_menu_hints(h, CH_ENTRY_BULK | CH_ENTRY_INSTALLED | CH_ENTRY_LAUNCH);
+		f = ch_footer_fit(h, n, "", -1);
+		ch_footer_text(b, sizeof b, h, n, "", f);
+		eq("menu hints bulk installed", b,
+		   "Enter: Launch  Shift+I: Install All  Shift+U: Update All  Delete: Remove  Escape: Cancel");
+	}
+
+	/* tail follow (ui_follow): Up/PageUp/Home leave the tail, End and reaching maxtop re-arm it.
+	 * 30 rows, room 10: maxtop 20. */
+	{
+		int top = 20, fol = 1, hw, col, n;
+		top = ch_scroll(top, CH_SCROLL_UP, 10, 20);
+		fol = ch_at_tail(top, 20);
+		eqi("scroll up top", top, 19);
+		eqi("scroll up clears follow", fol, 0);
+		top = ch_scroll(top, CH_SCROLL_DOWN, 10, 20);
+		eqi("scroll down to maxtop re-arms", ch_at_tail(top, 20), 1);
+		top = ch_scroll(top, CH_SCROLL_PPAGE, 10, 20);
+		eqi("scroll pgup top", top, 10);
+		eqi("scroll pgup clears follow", ch_at_tail(top, 20), 0);
+		top = ch_scroll(top, CH_SCROLL_NPAGE, 10, 20);
+		eqi("scroll pgdn clamps to maxtop", top, 20);
+		eqi("scroll pgdn re-arms", ch_at_tail(top, 20), 1);
+		top = ch_scroll(top, CH_SCROLL_HOME, 10, 20);
+		eqi("scroll home top", top, 0);
+		eqi("scroll home clears follow", ch_at_tail(top, 20), 0);
+		top = ch_scroll(top, CH_SCROLL_DOWN, 10, 20);
+		eqi("scroll down mid keeps follow off", ch_at_tail(top, 20), 0);
+		top = ch_scroll(top, CH_SCROLL_END, 10, 20);
+		eqi("scroll end top", top, 20);
+		eqi("scroll end re-arms", ch_at_tail(top, 20), 1);
+		eqi("scroll up at 0 clamps", ch_scroll(0, CH_SCROLL_UP, 10, 20), 0);
+		eqi("text fits: always at tail", ch_at_tail(ch_scroll(0, CH_SCROLL_UP, 10, 0), 0), 1);
+
+		/* footer status: none leaves the hints the whole line; a text takes the right edge */
+		n = ch_status_fit(NULL, 76, &hw, &col);
+		eqi("status none len", n, 0);
+		eqi("status none hints_w", hw, 76);
+		n = ch_status_fit("", 76, &hw, &col);
+		eqi("status empty len", n, 0);
+		n = ch_status_fit("Running 12 lines", 76, &hw, &col);
+		eqi("status len", n, 16);
+		eqi("status col", col, 60);
+		eqi("status hints_w", hw, 58);
+		n = ch_status_fit("Running 12 lines", 20, &hw, &col);
+		eqi("status short line: hints give way", hw, 0);
+		eqi("status short line col", col, 4);
+		n = ch_status_fit("0123456789012345678901234", 20, &hw, &col);
+		eqi("status cut to width", n, 20);
+		eqi("status cut col", col, 0);
+
+		/* footer layout: the status wins over keep hints (UPKGUI-FOOTER-FIT, w=35) */
+		{
+			static const ch_hint H[] = { { "Enter", "Accept", 1 }, { "Escape", "Cancel", 1 } };
+			ch_footline l;
+
+			l = ch_footer_layout(H, 2, "", "Network error", 35);
+			eqi("layout net status len", l.status_len, 13);
+			eqi("layout net status col", l.status_col, 22);
+			eqi("layout net hints fit left of status", l.foot.len <= 20, 1);
+			eqi("layout net: Enter dropped first, Escape kept (UPKGUI-FOOTER-ESC-DROPPED)", l.foot.shown, 2);
+			l = ch_footer_layout(H, 2, "", "Cancelled", 35);
+			eqi("layout cancelled hints fit", l.foot.len <= 24, 1);
+			eqi("layout cancelled status col", l.status_col, 26);
+			l = ch_footer_layout(H, 2, "", "Done", 35);
+			eqi("layout done keeps all hints", l.foot.shown, 3);
+			eqi("layout done len", l.foot.len, 29);
+			eqi("layout done no overlap", l.foot.len <= l.status_col - 2, 1);
+		}
+
+		/* the status is owned by its view (UPKGUI-FOOTER-STALE-STATUS) */
+		{
+			static const ch_hint H[] = { { "Enter", "Accept", 1 }, { "Escape", "Cancel", 1 } };
+			ch_status s;
+			ch_footline l;
+
+			memset(&s, 0, sizeof s);
+			ch_status_set(&s, "Done", 2);
+			l = ch_footer_layout(H, 2, "", ch_status_text(&s), 76);
+			eqi("status shown in its own view", l.status_len, 4);
+			ch_status_enter_view(&s);
+			eqi("status gone in the next view", ch_status_text(&s) == NULL, 1);
+			l = ch_footer_layout(H, 2, "", ch_status_text(&s), 76);
+			eqi("next view footer has no status", l.status_len, 0);
+		}
 	}
 
 	printf("test_chrome: %d checks, %d failed\n", checks, fails);

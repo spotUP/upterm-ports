@@ -31,19 +31,37 @@ PY
   for o in lists_dir lock_file info_dir status_file cache_dir; do echo "option $o $w/$o"; done; } > "$w/conf"
 u() { "$upkg" -f "$w/conf" "$@"; }
 fail() { echo "[FAIL] $*"; exit 1; }
-# run "$@" on a pty (stdout is a terminal): prints its output
+# run "$@" on a pty (stdout is a terminal): prints its output. Not pty.spawn: on
+# macOS with Python 3.9 (bpo-26228) it can miss the EOF after the child exits and
+# hang forever; this is the pty.fork + waitpid loop of questions.sh, 60 s cap.
 tty() { python3 -I -c '
-import pty, sys
-pty.spawn(sys.argv[1:])' "$@" </dev/null | tr -d '\r'; }
+import os, pty, sys, time, select
+pid, fd = pty.fork()
+if pid == 0:
+    os.execv(sys.argv[1], sys.argv[1:])
+buf = b""; start = time.time()
+while True:
+    r, _, _ = select.select([fd], [], [], 0.3)
+    if r:
+        try: d = os.read(fd, 4096)
+        except OSError: break
+        if not d: break
+        buf += d
+    if os.waitpid(pid, os.WNOHANG)[0]:
+        try: buf += os.read(fd, 65536)
+        except OSError: pass
+        break
+    if time.time() - start > 60: os.kill(pid, 9); break
+sys.stdout.buffer.write(buf)' "$@" </dev/null | tr -d '\r'; }
 u update >/dev/null 2>&1 || fail "update"
 
 # 0018 no match
 rc=0; u list 'zz*' >"$w/o" 2>"$w/e" || rc=$?
-[ "$rc" = 1 ] || fail "list zz* rc=$rc, want 1"
+[ "$rc" = 5 ] || fail "list zz* rc=$rc, want 5"
 [ ! -s "$w/o" ] || fail "list zz* wrote stdout: $(cat "$w/o")"
 [ "$(cat "$w/e")" = 'upkg: no package matches "zz*"' ] || fail "list zz* stderr: $(cat "$w/e")"
 rc=0; u list-installed 'zz*' >"$w/o" 2>"$w/e" || rc=$?
-[ "$rc" = 1 ] && [ "$(cat "$w/e")" = 'upkg: no package matches "zz*"' ] || fail "list-installed zz*: rc=$rc $(cat "$w/e")"
+[ "$rc" = 5 ] && [ "$(cat "$w/e")" = 'upkg: no package matches "zz*"' ] || fail "list-installed zz*: rc=$rc $(cat "$w/e")"
 # match unchanged
 u list 'al*' >"$w/o" 2>&1 || fail "list al* rc=$?"
 [ "$(cat "$w/o")" = 'alpha - 1.0 - alpha check' ] || [ "$(cat "$w/o")" = 'alpha - 1.0' ] || fail "list al*: $(cat "$w/o")"
@@ -63,7 +81,7 @@ done
 
 # 0021 remove of a missing package
 rc=0; u remove alpha >"$w/o" 2>&1 || rc=$?
-[ "$rc" = 1 ] || fail "remove of a missing package rc=$rc, want 1"
+[ "$rc" = 5 ] || fail "remove of a missing package rc=$rc, want 5"
 grep -q '^alpha is not installed\.$' "$w/o" || fail "remove of a missing package: $(cat "$w/o")"
 
 # installed

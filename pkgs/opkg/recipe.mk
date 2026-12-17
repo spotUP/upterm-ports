@@ -58,6 +58,66 @@
 # takes the keys; the browse box then shows '[ERROR] upkg install <pkg> (exit N)'. check/no_requesters.sh; rig case in vtcon.
 # patches/0027: file_mkdir_hier returns -1 when the parent is the path itself (an absent volume root NOSUCHVOL: recursed until the
 # stack overflowed). check/mkdir_absent_root.sh (shim dirname_self.c).
+# patches/0043: upkg-ask records the question ids it asked in info_dir/NAME.answered (upkg passes the path as UPKG_ASK_STATE to the
+# postinst and to the Install All question pass); an upgrade keeps that file and runs its scripts with the terminal, so it asks only the
+# questions the old version never asked. UPKG_ASK_UNATTENDED=1 (Install All, a progress box) says the missing terminal is on purpose.
+# check/upgrade_new_questions.sh (v1 asks Q1, v2 asks Q1 and Q2, v3 adds Q3 unattended); check/upkg-ask.fixture is the script's copy.
+# patches/0062: `upkg remove` that removes nothing closes with "No packages removed: <reason>." (not installed, other packages depend on
+# it, removal failed) instead of a bare "No packages removed."; "NAME is not installed." stays on stderr, exit 5 kept. check/remove_reason.sh.
+# patches/0063: upkg_command_index builds its getopt string as "+" + short_options (it held a copied literal a new option would miss).
+# patches/0028: write_status_files_if_changed returns -1 when the status file or a changed file list fails to write or close
+# (ENOSPC shows at fclose; ferror is checked too) and every caller folds it into its result, so the command exits non-zero.
+# check/status_write_rc.sh (RLIMIT_FSIZE stands in for a full disk).
+# patches/0029: libopkg/upkg_rows.c holds the add-on rows (the parser of list, list-installed, list-upgradable and list-new, and
+# the run of install, remove and upgrade with an output sink and the rebuild after it); upkg browse and the Workbench window use
+# it, so there is one parser. Pure C, no curses. check/rows.sh + check/rows_test.c (ASan, over fixture list text).
+# patches/0030: main calls upkg_wb(struct WBStartup *) when argc == 0 (a Workbench icon), after the IXSTACK setup and the feed and
+# status load; any command line runs as before. check/wb_start.sh + check/wb_exec.c (an exec with an empty argv): called once
+# for argc == 0, never for a command line. A host build of upkg_wb has no window: it logs "window opened, N rows".
+# patches/0031 and 0032: on the Amiga upkg_wb is a GadTools (V37) window on the Workbench public screen: filter cycle, add-on listview
+# (rows from upkg_rows_load), Install, Remove, Upgrade, Update, a read-only log listview and Quit; the sentinel is written once the
+# list is filled. The filter, the buttons a row enables and the listview line are pure functions in upkg_rows.c (check/rows_test.c).
+# Install, Remove, Upgrade and Update do nothing yet (UPKG-WB-UI G3).
+# patches/0042: xsystem retries read and waitpid on EINTR. ncurses catches SIGWINCH, so a resize while browse ran an install
+# ended the output pump (the pipe closed under the postinst) and left the child unreaped: the install failed with exit 20.
+# ixemul never restarts a call (SA_RESTART is recorded, not used), so the retry lives here. check/browse_resize.sh.
+# patches/0044: libopkg/upkg_uhc.c reads the UHC catalogue drawer (UPKG_UHC_DIR_DEFAULT UP-Term:uhc/Packages, UPKG_UHC_DIR overrides):
+# script <n> with `Set PKGVERSION`, <n>.desc, Installed/<n>; check/uhc.sh + check/uhc_test.c over the fixture drawer check/uhc/Packages.
+# patches/0045: upkg_row_t has src (UPKG_SRC_OPKG, UPKG_SRC_UHC); upkg_rows_load appends the UHC rows after the feed rows (no record: available,
+# same version: installed, other version: upgrade); a name in both sources keeps both rows. check/rows.sh + rows_test.c.
+# patches/0047: upkg list, list-installed, list-upgradable add the UHC rows (text rows tagged uhc:<name>); --tsv prints nine tab-separated
+# fields per row (doc/upkg-tsv.txt); info uhc:<name>. check/uhc_list.sh.
+# patches/0048: upkg browse shows a UHC row as uhc:<name> in the tag column (selection, info and the commands use that tag); check/browse_uhc.sh.
+# patches/0049: stable exit codes (0 ok, 5 nothing to do, 11 usage, 12 not found, 13 network, 14 package script, 15 needs answers, 20 fail) and one
+#   `[PROGRESS n/m] <phase> <name>` line per step when stdout is not a terminal (or UPKG_PROGRESS=1); doc/upkg-api.txt; check/exit_progress.sh.
+# patches/0050: `upkg questions <pkg>` prints the questions an install or upgrade will ask (tab-separated, rc 5 none, rc 12 unknown), and
+#   `upkg install|upgrade <pkg> --answers FILE` runs unattended with id=value answers (rc 15 naming the id when one is missing); check/questions.sh.
+# patches/0052: Ctrl-C ends upkg while a child runs. xsystem waited in ixemul wait4, which never returns EINTR and whose sleep clears
+# the CTRL_C break, so upkg waited out curl (23 to 25 s on a stalled server). It now polls waitpid(WNOHANG), naps with Delay, sees the
+# break (SetSignal) or SIGINT, forwards SIGINT to the child (a native task gets SIGBREAKF_CTRL_C), gives it 3 s, then exits 130
+# (or runs the caller's SIGINT handler). A child that ignores the break is left running. check/ctrlc.sh (fake curl that ignores SIGINT).
+# patches/0053: the download child no longer holds the lock descriptor. opkg_lock sets FD_CLOEXEC on it and xsystem's vfork child closes it
+# before execvp (ixemul keeps the bit but no exec path reads it), so an orphan curl after Ctrl-C cannot keep upkg locked (rc 20 on the next
+# update). check/lock_child.sh (fake curl lists its open files; host record locks die with the process, so it checks the cause).
+# patches/0054: upkg list --tsv prints one row per package name, the highest version, with the name's installed and upgradable flags
+# (it printed one row per feed version with the same flags: up-pi 1.0 installed + 1.1 in the feed gave two "1 1" rows). list-installed and
+# list-upgradable are unchanged; the text `upkg list` still prints one line per version (stock opkg). check/tsv_one_row.sh.
+# patches/0055: the download error names the cause of the curl exit (22 HTTP error, 6 resolve, 7 reach, 28 timed out; the PATH hint only for
+# curl not found: 127, 255, -1) instead of "is curl installed and in PATH?" for every failure. upkg_curl_fail_text; check/curl_msg.sh.
+# patches/0056: upkg registers the arch m68k-amigaos-fpu at priority 20 at startup on a 68040/68060 with an FPU (SysBase->AttnFlags, host:
+# $UPKG_ATTN_FLAGS); m68k-amigaos stays 10. A 68030 with a 68882 gets none (the FPU builds are compiled -m68060). upkg_cpu.c; check/fpu_probe.sh.
+# patches/0057: upkg upgrade switches an installed add-on to the build that matches the machine: an installed package whose architecture is
+# not registered, or registered at a lower priority than the best candidate of the same or a newer version, is replaced by that candidate
+# (never a lower version). The status file keeps entries of unregistered architectures (they were dropped on load, so upgrade never saw
+# them and the next status write lost them). pkg_arch_switch; check/fpu_upgrade_switch.sh.
+# patches/0058: -1 (xsystem's own failure: curl killed by a signal, as after Ctrl-C, or a failed fork) reads "curl did not finish";
+# the PATH hint stays for 127 and 255 only. check/curl_msg.sh (fake curl that kills itself).
+# patches/0059: upkg remove <name> removes a bare name installed only as UHC (what list-installed shows as uhc:<name>); installed both ways
+# it prints the conflict and exits 20 (upkg_uhc_resolve_remove; remove only, install/upgrade/info/list keep D3). check/uhc.sh, check/uhc_run.sh.
+# patches/0061: -1 reads "curl not found" again when curl is not on PATH (the rig returns -1 for a missing curl); with curl on PATH
+# it stays "curl did not finish". check/curl_msg.sh (fake curl that removes itself, then kills itself).
+# patches/0060: comment only. The xsystem note on the forwarded SIGINT names curl as an ixemul program in a native WaitSelect,
+# woken by ixemul-vtcon 627d6ce (setrun sends SIGBREAKF_CTRL_C for a pending SIGINT), not a native clib2 task.
 opkg_VERSION   := 0.9.0
 opkg_URL       := https://downloads.yoctoproject.org/releases/opkg/opkg-$(opkg_VERSION).tar.gz
 opkg_SHA256    := 440ef321862e01f83da4d02884a0cbb4d9d7b32f82faa81a6a85493f0c89d0f5
