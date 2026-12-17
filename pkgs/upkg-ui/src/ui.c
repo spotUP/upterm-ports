@@ -463,6 +463,11 @@ static void draw_menu_osd(void)
 			put(y, ix < x ? x : ix, sel ? a_sel : a_dim, sel, e->item, o.item_end - (ix < x ? x : ix));
 		}
 	}
+	/* scroll cues in the blank gap and bottom rows, in the column of a group's ">": entries never move */
+	if (mtop > 0 && o.first_row - 1 > o.filter_row)
+		text(o.first_row - 1, o.item_end - 1, a_dim, "^", 1);
+	if (mtop + o.rows < ui_opt.nentries && o.first_row + o.rows < LINES)
+		text(o.first_row + o.rows, o.item_end - 1, a_dim, "v", 1);
 }
 
 static void draw_menu(int y)
