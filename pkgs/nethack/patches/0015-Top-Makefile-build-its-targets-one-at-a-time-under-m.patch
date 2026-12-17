@@ -1,0 +1,28 @@
+From c44da71512b16d393315a2ac4503c511e4625741 Mon Sep 17 00:00:00 2001
+From: spotUP <retroranksmail@gmail.com>
+Date: Thu, 17 Dec 2026 23:07:28 +0100
+Subject: [PATCH 15/15] Top Makefile: build its targets one at a time; under
+ make -j check-dlb packed nhdat before dungeon existed (Can't open dungeon)
+
+---
+ sys/unix/Makefile.top | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/sys/unix/Makefile.top b/sys/unix/Makefile.top
+index ad7607c..227a347 100644
+--- a/sys/unix/Makefile.top
++++ b/sys/unix/Makefile.top
+@@ -94,6 +94,10 @@ DAT = $(DATNODLB) $(DATDLB)
+ $(GAME):
+ 	( cd src ; $(MAKE) )
+ 
++# all's targets share util/ and dat/ (dlb packs what dungeon and spec_levs write): one at a time;
++# each sub-make still runs its own jobs in parallel
++.NOTPARALLEL:
++
+ all:	$(GAME) recover Guidebook $(VARDAT) dungeon spec_levs check-dlb
+ 	true; $(MOREALL)
+ 	@echo "Done."
+-- 
+2.50.1 (Apple Git-155)
+
