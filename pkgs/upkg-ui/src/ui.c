@@ -1069,6 +1069,7 @@ void ui_suspend(void)
 void ui_resume(void)
 {
 	reset_prog_mode();
+	flushinp(); /* keys typed while the postinst or launched program ran must not drive the list */
 	clearok(curscr, TRUE);
 	refresh();
 }
