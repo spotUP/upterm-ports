@@ -1,0 +1,146 @@
+From 5001b14c3b7bddc40dd0bb7c07061655bd0d77ff Mon Sep 17 00:00:00 2001
+From: spotUP <retroranksmail@gmail.com>
+Date: Sat, 19 Dec 2026 17:23:44 +0100
+Subject: [PATCH 64/64] upkg: a failed postinst leaves the package
+ half-installed, not unpacked
+
+Every install configures all unpacked packages. An add-on's postinst
+deletes its staged files, so a package whose postinst failed once failed
+again in every later install, and that install exited non-zero although
+its own package was installed.
+
+Record it as half-installed, which opkg_configure_packages skips.
+Installing the same version again now unpacks it again instead of
+calling it up to date, also when it is a dependency, and upgrade still
+offers a newer version.
+---
+ libopkg/opkg_cmd.c                               | 15 ++++++++++++---
+ libopkg/opkg_download.c                          |  3 ++-
+ libopkg/opkg_install.c                           |  5 ++++-
+ libopkg/solvers/internal/opkg_action.c           |  3 ++-
+ libopkg/solvers/internal/opkg_install_internal.c |  3 +++
+ libopkg/solvers/internal/opkg_solver_internal.c  |  2 ++
+ libopkg/solvers/internal/opkg_upgrade_internal.c |  3 ++-
+ 7 files changed, 27 insertions(+), 7 deletions(-)
+
+diff --git a/libopkg/opkg_cmd.c b/libopkg/opkg_cmd.c
+index 2feedf2..a716518 100644
+--- a/libopkg/opkg_cmd.c
++++ b/libopkg/opkg_cmd.c
+@@ -439,9 +439,18 @@ static int opkg_configure_packages(char *pkg_name)
+                 pkg->parent->state_status = SS_INSTALLED;
+                 pkg->state_flag &= ~SF_PREFER;
+                 opkg_state_changed++;
+-            } else {
+-                if (!opkg_config->offline_root)
+-                    err = -1;
++            } else if (!opkg_config->offline_root) {
++                /* upkg: an unpacked package is configured again by every later install, and an
++                 * add-on's postinst has already deleted its staged files: one failure made each
++                 * later command fail. Half-installed is skipped here, and installing the package
++                 * again unpacks it again (opkg_prepare_install_by_name). */
++                pkg->state_status = SS_HALF_INSTALLED;
++                pkg->state_flag |= SF_REINSTREQ;
++                pkg->parent->state_status = SS_NOT_INSTALLED;
++                opkg_state_changed++;
++                opkg_msg(NOTICE, "%s is not completely installed. To try again: upkg install %s\n",
++                         pkg->name, pkg->name);
++                err = -1;
+             }
+         }
+     }
+diff --git a/libopkg/opkg_download.c b/libopkg/opkg_download.c
+index 85dc21c..d2c843a 100644
+--- a/libopkg/opkg_download.c
++++ b/libopkg/opkg_download.c
+@@ -457,7 +457,8 @@ static int opkg_prepare_file_for_install(const char *path, char **namep)
+          * behind.
+          */
+         pkg_t *old_pkg = pkg_hash_fetch_installed_by_name(pkg->name);
+-        if (old_pkg && (pkg_compare_versions(pkg, old_pkg) == 0)) {
++        if (old_pkg && old_pkg->state_status != SS_HALF_INSTALLED
++            && (pkg_compare_versions(pkg, old_pkg) == 0)) {
+             char *version = pkg_version_str_alloc(old_pkg);
+             opkg_msg(ERROR,
+                      "Refusing to load file '%s' as it matches the installed version of %s (%s).\n",
+diff --git a/libopkg/opkg_install.c b/libopkg/opkg_install.c
+index af32211..55746b2 100644
+--- a/libopkg/opkg_install.c
++++ b/libopkg/opkg_install.c
+@@ -951,6 +951,9 @@ int opkg_install_pkg(pkg_t * pkg, pkg_t * old_pkg)
+ 
+     if (!old_pkg)
+         old_pkg = pkg_hash_fetch_installed_by_name(pkg->name);
++    /* upkg: a half-installed package of this version is this same record, not an older one */
++    if (old_pkg == pkg)
++        old_pkg = NULL;
+ 
+     pkg->state_want = SW_INSTALL;
+     if (old_pkg) {
+@@ -1124,7 +1127,7 @@ int opkg_install_pkg(pkg_t * pkg, pkg_t * old_pkg)
+      * The caller already asked for install (opkg_install_by_name); a package that stays
+      * not-installed with want install is still written to status, so the wish goes too:
+      * unknown for a package never installed, deinstall for one that kept only its conffiles. */
+-    if (!old_pkg && !err) {
++    if (!old_pkg && !err && pkg->state_status != SS_HALF_INSTALLED) {
+         pkg->state_want = pkg->state_status == SS_CONFIG_FILES ? SW_DEINSTALL : SW_UNKNOWN;
+         pkg->state_flag &= ~(SF_REINSTREQ | SF_FILELIST_CHANGED | SF_USER);
+         opkg_msg(NOTICE, "%s was not installed.\n", pkg->name);
+diff --git a/libopkg/solvers/internal/opkg_action.c b/libopkg/solvers/internal/opkg_action.c
+index 069bda1..43497b2 100644
+--- a/libopkg/solvers/internal/opkg_action.c
++++ b/libopkg/solvers/internal/opkg_action.c
+@@ -256,7 +256,8 @@ int opkg_solver_upgrade(int num_pkgs, char **pkg_names)
+     } else {
+         pkg_vec_t *installed = pkg_vec_alloc();
+ 
+-        pkg_hash_fetch_all_installed(installed, INSTALLED);
++        /* upkg: also the half-installed ones, as list-upgradable offers them */
++        pkg_hash_fetch_all_installed(installed, INSTALLED_HALF_INSTALLED);
+ 
+         if (opkg_config->combine) {
+             err = opkg_upgrade_multiple_pkgs(installed);
+diff --git a/libopkg/solvers/internal/opkg_install_internal.c b/libopkg/solvers/internal/opkg_install_internal.c
+index 9ecb536..20fb75e 100644
+--- a/libopkg/solvers/internal/opkg_install_internal.c
++++ b/libopkg/solvers/internal/opkg_install_internal.c
+@@ -113,6 +113,9 @@ static int opkg_prepare_install_by_name(const char *pkg_name, pkg_t **pkg)
+     opkg_message(DEBUG2, " new %s\n", new->version);
+ 
+     new->state_flag |= SF_USER;
++    /* upkg: the same version, half-installed, is installed again and not "up to date" */
++    if (old == new && old->state_status == SS_HALF_INSTALLED)
++        old = NULL;
+     if (old) {
+         old_version = pkg_version_str_alloc(old);
+         new_version = pkg_version_str_alloc(new);
+diff --git a/libopkg/solvers/internal/opkg_solver_internal.c b/libopkg/solvers/internal/opkg_solver_internal.c
+index c55fd2c..658a5de 100644
+--- a/libopkg/solvers/internal/opkg_solver_internal.c
++++ b/libopkg/solvers/internal/opkg_solver_internal.c
+@@ -591,6 +591,8 @@ int internal_solver_solv(typeId  transactionType, pkg_t *pkg, pkg_vec_t *pkgs_to
+     }
+ 
+     old_pkg = pkg_hash_fetch_installed_by_name(pkg->name);
++    if (old_pkg == pkg)         /* upkg: half-installed, being installed again */
++        old_pkg = NULL;
+ 
+     err = opkg_install_check_downgrade(pkg, old_pkg, from_upgrade);
+     if (err < 0)
+diff --git a/libopkg/solvers/internal/opkg_upgrade_internal.c b/libopkg/solvers/internal/opkg_upgrade_internal.c
+index ed9a6cd..9931c23 100644
+--- a/libopkg/solvers/internal/opkg_upgrade_internal.c
++++ b/libopkg/solvers/internal/opkg_upgrade_internal.c
+@@ -199,7 +199,8 @@ static void pkg_hash_check_installed_pkg_helper(const char *pkg_name,
+     for (j = 0; j < pkg_vec->len; j++) {
+         pkg_t *pkg = pkg_vec->pkgs[j];
+         int is_installed = pkg->state_status == SS_INSTALLED
+-                || pkg->state_status == SS_UNPACKED;
++                || pkg->state_status == SS_UNPACKED
++                || pkg->state_status == SS_HALF_INSTALLED;      /* upkg: a newer version may fix it */
+         if (is_installed)
+             list_add(&pkg->list, head);
+     }
+-- 
+2.50.1 (Apple Git-155)
+

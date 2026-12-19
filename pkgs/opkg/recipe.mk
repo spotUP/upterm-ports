@@ -65,6 +65,9 @@
 # patches/0062: `upkg remove` that removes nothing closes with "No packages removed: <reason>." (not installed, other packages depend on
 # it, removal failed) instead of a bare "No packages removed."; "NAME is not installed." stays on stderr, exit 5 kept. check/remove_reason.sh.
 # patches/0063: upkg_command_index builds its getopt string as "+" + short_options (it held a copied literal a new option would miss).
+# patches/0064: a package whose postinst fails is recorded half-installed, not unpacked. Unpacked was configured again by every later
+# install, after the add-on's postinst had deleted its stage, so one failed add-on made each later install exit non-zero. Installing
+# the same version again unpacks it and runs postinst again; upgrade still offers a newer version. check/postinst_fail.sh.
 # patches/0028: write_status_files_if_changed returns -1 when the status file or a changed file list fails to write or close
 # (ENOSPC shows at fclose; ferror is checked too) and every caller folds it into its result, so the command exits non-zero.
 # check/status_write_rc.sh (RLIMIT_FSIZE stands in for a full disk).
