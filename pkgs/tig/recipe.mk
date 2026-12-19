@@ -10,7 +10,7 @@ tig_LICENSE   := GPL-2.0-or-later
 tig_LICENSE_FILES := COPYING
 tig_DEPS      := ixcompat ncurses iconv
 # Runtime packages (upkg Depends:, vtcon tools/pkgs.py depends()); _DEPS above are build-time static libraries.
-tig_RUNTIME_DEPENDS := up-git
+tig_RUNTIME_DEPENDS := upkg-git
 tig_BINS      := bin/tig
 tig_STACK     := 262144
 # started by ptyrun (vfork+exec), which ignores the $STACK: cookie (see nnn): define __stack too

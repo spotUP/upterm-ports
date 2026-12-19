@@ -11,10 +11,10 @@ appear. Output is text only: build/<rig>/vbcc-pkg-out.txt.
   UPTERM_RIG=5 python3 pkgs/vbcc/check/vbcc_rig.py [--ndk <Include_H>]
 
 --upkg <vtcon tree> checks the package the way a user gets it: the vtcon tree (a checkout or worktree
-that has `dist-vbcc` built, build/dist/up-vbcc) is packed into a one-package feed, served over http, the
-UP-Term base kit is installed on the rig, and `upkg update; upkg install up-vbcc` runs. Then the block
+that has `dist-vbcc` built, build/dist/upkg-vbcc) is packed into a one-package feed, served over http, the
+UP-Term base kit is installed on the rig, and `upkg update; upkg install upkg-vbcc` runs. Then the block
 vbcc wrote to S:User-Startup is executed (VBCC: removed first), NDKINC: is assigned as the owner does,
-and the same compiles run. Then `upkg remove up-vbcc` must leave no drawer, assign or startup block.
+and the same compiles run. Then `upkg remove upkg-vbcc` must leave no drawer, assign or startup block.
 --no-drawer packs the package without Files/userland/vbcc (the fail-before: vc is not found).
 
   UPTERM_RIG=2 python3 pkgs/vbcc/check/vbcc_rig.py --upkg <vtcon tree> [--no-drawer]
@@ -76,7 +76,7 @@ def feed_for(tree, no_drawer, tmp):
     dist = tmp / "dist"
     if no_drawer:
         subprocess.run(["cp", "-Rc", str(tree / "build/dist"), str(dist)], check=True)
-        shutil.rmtree(dist / "up-vbcc/Files/userland/vbcc")
+        shutil.rmtree(dist / "upkg-vbcc/Files/userland/vbcc")
     else:
         dist.symlink_to(tree / "build/dist")
     rows = [l for l in (tree / "dist/packages.txt").read_text().splitlines()
@@ -158,11 +158,11 @@ def via_upkg(a):
             if control:
                 rc, out = ur.upkg("vbccctl", "install " + control, 900)
                 ck(rc == 0 and "Illegal instruction" not in out, "control upkg install %s: exit 0, no crash" % control, out)
-            rc, out = ur.upkg("vbccinst", "install up-vbcc", 900)
-            ck(rc == 0 and "Illegal instruction" not in out, "upkg install up-vbcc: exit 0, no crash", out)
+            rc, out = ur.upkg("vbccinst", "install upkg-vbcc", 900)
+            ck(rc == 0 and "Illegal instruction" not in out, "upkg install upkg-vbcc: exit 0, no crash", out)
             (paths.RIG / "vbcc-upkg-install.txt").write_text(out, encoding="latin-1")
             ck(ur.exists("UP-Term:vbcc/bin/vc"), "UP-Term:vbcc/bin/vc landed")
-            ck(ur.exists("UP-Term:pkg/up-vbcc/VERSIONS"), "the record UP-Term:pkg/up-vbcc/VERSIONS is there")
+            ck(ur.exists("UP-Term:pkg/upkg-vbcc/VERSIONS"), "the record UP-Term:pkg/upkg-vbcc/VERSIONS is there")
             block = user_startup_block("vbcc")
             ck(bool(block), "S:User-Startup carries the ;BEGIN vbcc block")
             d = VTC / "vbcc-pkg"
@@ -186,10 +186,10 @@ def via_upkg(a):
             # startup, not the package): they lock include and lib, so no Delete of the drawer can succeed
             for n in ("vincludeos3:", "vlibos3:", "NDKINC:"):
                 run("Assign >NIL: %s REMOVE" % n)
-            rc, out = ur.upkg("vbccrm", "remove up-vbcc", 600)
-            ck(rc == 0, "upkg remove up-vbcc: exit 0", out)
+            rc, out = ur.upkg("vbccrm", "remove upkg-vbcc", 600)
+            ck(rc == 0, "upkg remove upkg-vbcc: exit 0", out)
             ck(not ur.exists("UP-Term:vbcc"), "remove: UP-Term:vbcc is gone")
-            ck(not ur.exists("UP-Term:pkg/up-vbcc"), "remove: the record is gone")
+            ck(not ur.exists("UP-Term:pkg/upkg-vbcc"), "remove: the record is gone")
             ck(not user_startup_block("vbcc"), "remove: the ;BEGIN vbcc block is gone")
             ck(run("Assign VBCC: EXISTS")[0] != 0, "remove: the VBCC: assign is gone")
         finally:
@@ -209,7 +209,7 @@ def via_upkg(a):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--ndk", default=str(VTCON / "vendor/ndk-3.2r4-Include_H"))
-    ap.add_argument("--upkg", help="vtcon tree with build/dist/up-vbcc: check the upkg install of it")
+    ap.add_argument("--upkg", help="vtcon tree with build/dist/upkg-vbcc: check the upkg install of it")
     ap.add_argument("--control", help="with --upkg: an extra known-good ipk, added to the feed and installed first (crash-hunt control)")
     ap.add_argument("--no-drawer", action="store_true", help="with --upkg: pack the package without the vbcc drawer")
     a = ap.parse_args()

@@ -10,7 +10,7 @@ bitchx_LICENSE_FILES := COPYRIGHT
 bitchx_DEPS      := ixcompat ncurses
 bitchx_BINS      := bin/BitchX
 # The feed (vtcon tools/pkg_rows.py): the package id and the Packages Description.
-bitchx_FEED_ID   := up-bitchx
+bitchx_FEED_ID   := upkg-bitchx
 bitchx_SUMMARY   := BitchX IRC client in UP-Term:bin and its IRCLIB in UP-Term:lib/bx
 bitchx_FEED_MIN_BASE := 1.0
 # IRCLIB: the binary looks in /UP-Term/lib/bx (script/, help/, translation/, BitchX.help ...; strings on bin/BitchX

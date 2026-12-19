@@ -1,6 +1,6 @@
 # Adding a package
 
-This is how a Unix tool gets into the UP-Term package feed (`upkg install up-<name>`). You write a recipe and open a pull request. The owner reviews it, builds it, checks it on an Amiga and releases it. You do not need an Amiga or the m68k compiler.
+This is how a Unix tool gets into the UP-Term package feed (`upkg install upkg-<name>`). You write a recipe and open a pull request. The owner reviews it, builds it, checks it on an Amiga and releases it. You do not need an Amiga or the m68k compiler.
 
 ## 1. Scope and trust
 
@@ -122,7 +122,7 @@ A green workflow is not a release. The owner still builds for the Amiga.
 A recipe without `_FEED_ID` is a program of the base kit (`tree` is one): it ships in the main archive and has no package of its own. To publish a separate package, add three optional fields:
 
 ```make
-bitchx_FEED_ID   := up-bitchx
+bitchx_FEED_ID   := upkg-bitchx
 bitchx_SUMMARY   := BitchX IRC client in UP-Term:bin and its IRCLIB in UP-Term:lib/bx
 bitchx_FEED_MIN_BASE := 1.0
 ```
