@@ -1,0 +1,91 @@
+From a0b484adca3bcae079cddd2e0ad5e85666273995 Mon Sep 17 00:00:00 2001
+From: spotUP <retroranksmail@gmail.com>
+Date: Sat, 19 Dec 2026 22:46:24 +0100
+Subject: [PATCH 65/66] upkg: a package with two versions is one add-on row
+
+The full list prints one line per version, the installed one and the one
+in the feed. upkg_rows_parse made a row of each and marked both upgrade by
+name, so Update All counted and listed a package twice. It now keeps one
+row per name: the last line wins, an empty description takes the earlier
+one. The list is sorted by version within a name, lowest first; it was
+sorted by name alone, which left the order of the versions to the feed.
+---
+ libopkg/opkg_cmd.c  | 10 +++++++++-
+ libopkg/upkg_rows.c | 18 +++++++++++++++++-
+ libopkg/upkg_rows.h |  3 ++-
+ 3 files changed, 28 insertions(+), 3 deletions(-)
+
+diff --git a/libopkg/opkg_cmd.c b/libopkg/opkg_cmd.c
+index a716518..4c6091c 100644
+--- a/libopkg/opkg_cmd.c
++++ b/libopkg/opkg_cmd.c
+@@ -872,6 +872,14 @@ next:
+     return 0;
+ }
+ 
++/* by name, then lowest version first: upkg_rows_parse takes the last line of a name */
++static int upkg_cmp_name_version(const void *p1, const void *p2)
++{
++    int r = pkg_compare_names(p1, p2);
++
++    return r ? r : pkg_compare_versions(*(const pkg_t **)p1, *(const pkg_t **)p2);
++}
++
+ static int upkg_list_find(FILE *out, int argc, char **argv, int use_desc, int only_new, int uhc_which)
+ {
+     unsigned int i, shown = 0;
+@@ -888,7 +896,7 @@ static int upkg_list_find(FILE *out, int argc, char **argv, int use_desc, int on
+         upkg_load_prev();
+     available = pkg_vec_alloc();
+     pkg_hash_fetch_available(available);
+-    pkg_vec_sort(available, pkg_compare_names);
++    pkg_vec_sort(available, upkg_cmp_name_version);
+     for (i = 0; i < available->len; i++) {
+         pkg = available->pkgs[i];
+         if (only_new && !upkg_is_new(pkg))
+diff --git a/libopkg/upkg_rows.c b/libopkg/upkg_rows.c
+index c5a21bb..1aca8e4 100644
+--- a/libopkg/upkg_rows.c
++++ b/libopkg/upkg_rows.c
+@@ -134,7 +134,23 @@ void upkg_rows_parse(upkg_rows_t *rows, const char *all, const char *inst, const
+                 r->kind = UPKG_ROW_UPGRADE;
+             }
+         }
+-        rows->n++;
++        if (rows->n && !strcmp(r[-1].name, r->name)) {
++            /* ALL has one line per version, lowest first: the last one is the row of the package */
++            char *desc = *r->desc ? r->desc : r[-1].desc;
++
++            if (desc == r->desc)
++                free(r[-1].desc);
++            else
++                free(r->desc);
++            free(r[-1].name);
++            free(r[-1].installed);
++            free(r[-1].available);
++            free(r[-1].launch);
++            r[-1] = *r;
++            r[-1].desc = desc;
++        } else {
++            rows->n++;
++        }
+         p = e ? e + 1 : NULL;
+     }
+ }
+diff --git a/libopkg/upkg_rows.h b/libopkg/upkg_rows.h
+index b94c416..0030211 100644
+--- a/libopkg/upkg_rows.h
++++ b/libopkg/upkg_rows.h
+@@ -45,7 +45,8 @@ typedef struct {
+ } upkg_rows_t;
+ 
+ /* Build ROWS from the four list texts (as upkg_browse_list returns them; NULL is an empty list).
+- * One row per line of ALL that has a " - ". Replaces what ROWS held. */
++ * One row per package name in ALL (lines "NAME - VERSION[ - DESC]", sorted by name, then version): the last line of a
++ * name wins, an empty description takes the one before it. Replaces what ROWS held. */
+ void upkg_rows_parse(upkg_rows_t *rows, const char *all, const char *inst, const char *upg, const char *fresh);
+ 
+ /* Append one UPKG_SRC_UHC row per entry of U to ROWS, after the rows already there: no installed record -> AVAILABLE,
+-- 
+2.50.1 (Apple Git-155)
+

@@ -68,6 +68,9 @@
 # patches/0064: a package whose postinst fails is recorded half-installed, not unpacked. Unpacked was configured again by every later
 # install, after the add-on's postinst had deleted its stage, so one failed add-on made each later install exit non-zero. Installing
 # the same version again unpacks it and runs postinst again; upgrade still offers a newer version. check/postinst_fail.sh.
+# patches/0065: the full list has one line per version, so an add-on with two versions was two rows and Update All counted it twice;
+# upkg_rows_parse keeps one row per name, the last line. The list now sorts versions within a name, lowest first.
+# check/rows.sh, check/tsv_one_row.sh.
 # patches/0028: write_status_files_if_changed returns -1 when the status file or a changed file list fails to write or close
 # (ENOSPC shows at fclose; ferror is checked too) and every caller folds it into its result, so the command exits non-zero.
 # check/status_write_rc.sh (RLIMIT_FSIZE stands in for a full disk).

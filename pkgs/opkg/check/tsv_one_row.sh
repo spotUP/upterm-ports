@@ -44,4 +44,9 @@ n=$(printf '%s\n' "$rows" | grep -c . || true)
 [ "$(echo "$rows" | cut -f1-4)" = "up-pi${tab}1.1${tab}1${tab}1" ] || fail "row is not 'up-pi 1.1 1 1': $(echo "$rows" | cut -f1-4)"
 u list-upgradable --tsv >"$w/t"
 [ "$(awk -F'\t' '$1 == "up-pi"' "$w/t" | cut -f1-4)" = "up-pi${tab}1.1${tab}1${tab}1" ] || fail "list-upgradable --tsv row changed"
+# patch 0065: the text list sorts the versions of a name lowest first whatever the feed order (upkg_rows_parse takes the last)
+feed 1.1 1.2 1.0
+u update >/dev/null 2>&1 || fail "update 1.1 + 1.2 + 1.0"
+v=$(u list up-pi | awk '{ print $3 }' | tr '\n' ' ')
+[ "$v" = "1.0 1.1 1.2 " ] || fail "list prints the versions as $v, want 1.0 1.1 1.2"
 echo "[OK] tsv_one_row: one list --tsv row for up-pi: 1.1, installed 1, upgradable 1"

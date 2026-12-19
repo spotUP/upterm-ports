@@ -144,6 +144,24 @@ int main(int argc, char **argv)
     expect(&rows, "echo", UPKG_ROW_AVAILABLE, "", "5.0", "", "available 5.0");
     CHECK(!strcmp(rows.row[0].name, "alpha") && !strcmp(rows.row[4].name, "echo") && !strcmp(rows.row[5].name, "alphabet"));   /* order of the full list */
 
+    /* patch 0065: a package with two versions in the list is one row and counts once in Update All and Install All */
+    {
+        size_t k;
+        char **names;
+
+        upkg_rows_parse(&rows, "foxtrot - 1.0\nfoxtrot - 1.1 - Two versions\ngolf - 1.0 - Old text\ngolf - 1.1\n",
+                        "foxtrot - 1.0\n", "foxtrot - 1.0 - 1.1\n", NULL);
+        CHECK(rows.n == 2);
+        expect(&rows, "foxtrot", UPKG_ROW_UPGRADE, "1.0", "1.1", "Two versions", "upgrade 1.0 to 1.1");
+        expect(&rows, "golf", UPKG_ROW_AVAILABLE, "", "1.1", "Old text", "available 1.1");
+        names = upkg_rows_bulk_names(&rows, 'U', &k);
+        CHECK(k == 1 && !strcmp(names[0], "foxtrot"));
+        upkg_rows_bulk_free(names);
+        names = upkg_rows_bulk_names(&rows, 'I', &k);
+        CHECK(k == 1 && !strcmp(names[0], "golf"));
+        upkg_rows_bulk_free(names);
+    }
+
     /* an empty list and a NULL list make no rows and do not crash */
     upkg_rows_parse(&rows, "", NULL, NULL, NULL);
     CHECK(rows.n == 0);
