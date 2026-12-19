@@ -4,6 +4,7 @@
 # unattended: the answers given are written into each package's questions file (the default field), so the
 # unchanged postinst, which runs upkg-ask (a copy is in upkg-ask.fixture) without a terminal, takes them as its answers.
 # The question pass here runs a counting stub ($UPKG_ASK_CMD) that answers "ANSWERED" to every question.
+# On a pty the stub must find a terminal on descriptor 0: upkg-ask asks nothing without one (patch 0066).
 # Asserts: the stub ran once per interactive package and before any postinst; the postinst of the interactive
 # package recorded ANSWERED (not the packaged default); a plain package installed; --all with names is refused;
 # a second `install --all` has nothing to do; `upgrade --all` upgrades like `upgrade` and keeps the earlier answers.
@@ -51,6 +52,7 @@ cat > "$w/bin/ask" <<STUB
 #!/bin/sh
 # ask QUESTIONS ANSWERS NAME: count the call, check no package was installed yet, answer every question
 echo "\$3" >> "$w/asked"
+if [ -t 0 ]; then echo tty; else echo none; fi >> "$w/stdin-ask"
 [ ! -e "$w/root/answers-asky" ] || echo "asked after an install" >> "$w/late"
 printf "flavour='ANSWERED'\nsure='yes'\n" > "\$2"
 # like the real upkg-ask, record the questions answered, so a later upgrade does not ask them again
@@ -92,4 +94,25 @@ inst=$("$upkg" -f "$w/conf" list-installed 2>&1 | sort | tr '\n' ' ')
 for n in asky asky2; do
   [ "$(tail -n 1 "$w/root/answers-$n")" = "ANSWERED/yes" ] || { echo "[FAIL] $n postinst on upgrade --all recorded '$(tail -n 1 "$w/root/answers-$n")', not the earlier answers"; exit 1; }
 done
-echo "[OK] install --all asks each interactive package once up front, installs unattended with those answers; upgrade --all upgrades all"
+
+# the question pass on a terminal, in a fresh root: the stub's descriptor 0 is that terminal
+rm -rf "$w/root" "$w/info_dir" "$w/status_file" "$w/asked" "$w/stdin-ask"
+mkdir "$w/root"
+UPKG_ASK_CMD="$w/bin/ask" python3 -I - "$upkg" -f "$w/conf" install --all >"$w/out" 2>&1 <<'PY' || { echo "[FAIL] install --all on a pty: $(tail -n 8 "$w/out")"; exit 1; }
+import os, pty, select, sys, time
+# pty.fork, not pty.spawn: see list_messages.sh
+pid, fd = pty.fork()
+if pid == 0:
+    os.execv(sys.argv[1], sys.argv[1:])
+end = time.time() + 60; st = None
+while st is None:
+    if select.select([fd], [], [], 0.3)[0]:
+        try: os.write(1, os.read(fd, 4096))
+        except OSError: st = os.waitpid(pid, 0)[1]; break
+    p, s = os.waitpid(pid, os.WNOHANG)
+    if p: st = s
+    elif time.time() > end: os.kill(pid, 9); sys.exit('no end after 60 s')
+sys.exit(1 if st else 0)
+PY
+[ "$(tr '\n' ' ' < "$w/stdin-ask")" = "tty tty " ] || { echo "[FAIL] install --all on a pty: descriptor 0 of the question pass is: $(tr '\n' ' ' < "$w/stdin-ask")"; exit 1; }
+echo "[OK] install --all asks each interactive package once up front, installs unattended with those answers; upgrade --all upgrades all; the question pass has the terminal on descriptor 0"

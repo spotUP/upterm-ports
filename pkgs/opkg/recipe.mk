@@ -71,6 +71,8 @@
 # patches/0065: the full list has one line per version, so an add-on with two versions was two rows and Update All counted it twice;
 # upkg_rows_parse keeps one row per name, the last line. The list now sorts versions within a name, lowest first.
 # check/rows.sh, check/tsv_one_row.sh.
+# patches/0066: lock_fd starts at -1. It started at 0, so each child run before the first lock closed its own stdin and the question
+# pass of install --all found no terminal. opkg_unlock forgets the descriptor when it closes it. check/install_all.sh (pty).
 # patches/0028: write_status_files_if_changed returns -1 when the status file or a changed file list fails to write or close
 # (ENOSPC shows at fclose; ferror is checked too) and every caller folds it into its result, so the command exits non-zero.
 # check/status_write_rc.sh (RLIMIT_FSIZE stands in for a full disk).

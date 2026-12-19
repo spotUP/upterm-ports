@@ -1,0 +1,49 @@
+From 536c4a136e712c6515c4d4423d8e2d630206db89 Mon Sep 17 00:00:00 2001
+From: spotUP <retroranksmail@gmail.com>
+Date: Sat, 19 Dec 2026 22:46:27 +0100
+Subject: [PATCH 66/66] upkg: no lock held is descriptor -1 from the start, not
+ 0
+
+lock_fd started at 0 while -1 means no lock. opkg_lock_close_in_child runs
+in every vfork child, so a child started before the first lock lost its
+stdin: the question pass of install --all and of Install All in browse
+found no terminal and took every default unasked. opkg_unlock also forgets
+the descriptor as soon as it is closed, not only when it removed the lock
+file, so a later child or unlock cannot close a reused number.
+---
+ libopkg/opkg_conf.c | 5 ++---
+ 1 file changed, 2 insertions(+), 3 deletions(-)
+
+diff --git a/libopkg/opkg_conf.c b/libopkg/opkg_conf.c
+index 7c8f35c..cb3a096 100644
+--- a/libopkg/opkg_conf.c
++++ b/libopkg/opkg_conf.c
+@@ -43,7 +43,7 @@
+ #include "file_util.h"
+ #include "xfuncs.h"
+ 
+-static int lock_fd;
++static int lock_fd = -1;        /* -1: no lock held. 0 is a real descriptor, the stdin of every child */
+ 
+ static opkg_conf_t _conf;
+ opkg_conf_t *opkg_config = &_conf;
+@@ -720,6 +720,7 @@ int opkg_unlock()
+                         opkg_config->lock_file);
+             err = -1;
+         }
++        lock_fd = -1;
+     }
+ 
+     if (opkg_config->lock_file && file_exists(opkg_config->lock_file)) {
+@@ -727,8 +728,6 @@ int opkg_unlock()
+         if (r == -1) {
+             opkg_perror(ERROR, "Couldn't unlink %s", opkg_config->lock_file);
+             err = -1;
+-        } else {
+-            lock_fd = -1;
+         }
+     }
+ 
+-- 
+2.50.1 (Apple Git-155)
+
