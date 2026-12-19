@@ -34,7 +34,7 @@ Source: `RULES.md` and `docs/adding-a-package.md`, sections 3, 4 and 6.
 - `_URL` is https and a release archive; `_SHA256` matches.
 - Check cases exist for every program (`recipe_lint` fails otherwise).
 - No `fork()`; use `posix_spawn` or vfork plus exec. A libc gap is fixed in `ixemul-vtcon`, never in a recipe.
-- Every program has `_STACK`; programs started by a vfork parent also need `_STACK_VAR := 1`.
+- Every program has `_STACK`; it sets the stack cookie and `__stack`.
 - Never name a CPU or FPU flag (`-m68020`, `-m68060`, `-m68881`) in a recipe; use `$(CPU)`, `$(SYSINC)`, `$(SYSLIB)`.
 - At most 4 build jobs.
 - No binaries, archives or build output in the pull request.
