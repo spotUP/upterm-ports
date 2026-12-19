@@ -1079,23 +1079,31 @@ void ui_resume(void)
 	refresh();
 }
 
-void ui_answer(FILE *out)
+char *ui_answer(void)
 {
-	char o[UI_MAX_INPUT * 4];
+	const char *tag;
+	char *o;
+	size_t n;
 
 	if (ui_opt.kind == K_INPUT) {
+		if (!(o = malloc(UI_MAX_INPUT * 4)))
+			return NULL;
 		buf[blen] = 0;
-		if (wcstombs(o, buf, sizeof o) == (size_t)-1)
+		if (wcstombs(o, buf, UI_MAX_INPUT * 4) == (size_t)-1)
 			o[0] = 0;
-		fputs(o, out);
-	} else if (ui_opt.kind == K_MENU) {
-		if (!ui_opt.hotkeys)
-			fputs(ui_opt.entries[msel].tag, out);
-		else if (hotkey)
-			fprintf(out, "%c %s", hotkey, ui_opt.entries[msel].tag);
-		else
-			fprintf(out, "enter %s", ui_opt.entries[msel].tag);
-	} else if (ui_opt.buttons) {
-		fputs(blabel[bchosen], out);
+		return o;
 	}
+	if (ui_opt.kind != K_MENU)
+		return strdup(ui_opt.buttons ? blabel[bchosen] : "");
+	tag = ui_opt.entries[msel].tag;
+	if (!ui_opt.hotkeys)
+		return strdup(tag);
+	n = strlen(tag) + sizeof "enter ";
+	if (!(o = malloc(n)))
+		return NULL;
+	if (hotkey)
+		snprintf(o, n, "%c %s", hotkey, tag);
+	else
+		snprintf(o, n, "enter %s", tag);
+	return o;
 }

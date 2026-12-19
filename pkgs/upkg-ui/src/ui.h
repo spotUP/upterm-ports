@@ -110,7 +110,9 @@ int ui_hotkey(void);              /* the --hotkeys key that ended a menu, 0 for 
 int ui_selected(void);            /* the menu row */
 void ui_select(int row);          /* put the menu cursor on row (the top follows) */
 const char *ui_button(void);      /* the chosen button's label */
-void ui_answer(FILE *out);        /* what upkg-ui writes for the last widget (stderr) */
+/* what upkg-ui writes to stderr for the last widget, malloced (NULL: no memory). Call it before
+ * ui_stop, which clears the widget state it reads. */
+char *ui_answer(void);
 
 /* the terminal curses reads keys from */
 FILE *ui_keys(void);

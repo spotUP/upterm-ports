@@ -167,6 +167,7 @@ int main(int argc, char **argv)
 {
 	int rc = parse(argc, argv);
 	const char *bad;
+	char *answer = NULL;
 
 	if (rc)
 		return rc;
@@ -181,12 +182,19 @@ int main(int argc, char **argv)
 	if (ui_opt.kind == K_PROGRAM)
 		read_program();
 	rc = ui_run();
+	if (rc == 0)
+		answer = ui_answer(); /* ui_stop clears it */
 	ui_stop();
 	if (rc == EXIT_NO_TERMINAL) {
 		fputs("upkg-ui: the terminal went away (no more keys)\n", stderr);
 		return rc;
 	}
-	if (rc == 0)
-		ui_answer(stderr);
+	if (rc == 0) {
+		if (!answer) {
+			fputs("upkg-ui: no memory for the answer\n", stderr);
+			return 2;
+		}
+		fputs(answer, stderr);
+	}
 	return rc;
 }
