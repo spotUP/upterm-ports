@@ -86,7 +86,7 @@ Programs for the Amiga are built by the owner with `make <name>`; you cannot do 
 1. One recipe per package: `pkgs/<name>/recipe.mk`. Changes to upstream source are patches in `pkgs/<name>/patches/`, made with `git format-patch`. After editing the unpacked source in `build/src/<name>`, `make <name>-patches` writes them.
 2. No fork of the project. Everything links `libixcompat.a` from the separate `ixemul-vtcon` repository. If the program needs a C library function that is missing, the fix goes into `ixemul-vtcon` first, never into the recipe.
 3. No `fork()`. A program that links `fork` fails the binary check. Patch it to `posix_spawn` or `vfork` plus `exec`.
-4. Every program carries a stack cookie (`_STACK`). Programs started by a `vfork` parent also need `_STACK_VAR := 1`.
+4. Every program carries a stack cookie (`_STACK`). It also sets `__stack`, the size `ixemul.library` extends the stack to at the start, so the program gets its stack from a shell that ignores the cookie too.
 5. Build with at most 4 jobs (`JOBS`, default 4).
 6. Never name a CPU or FPU flag (`-m68020`, `-m68060`, `-m68881`) in a recipe. Pass `$(CPU)` for compiles and `$(SYSINC)` / `$(SYSLIB)` for headers and libraries, as the `tree` example does; CMake recipes get the same value as `UPTERM_CPU` from `mk/amiga-ixemul.cmake`. Every package is about to be built twice (section 5a), and these variables are what change between the two builds.
 

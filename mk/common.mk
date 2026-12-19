@@ -82,8 +82,9 @@ CHECK_PATH = $($(1)_HOBJ)/inst/bin$(foreach d,$($(1)_CHECK_DEPS),:$(HOSTB)/$(d)/
 #                   through less): on PATH for the cases, Mac and rig alike
 #   <p>_BINS        installed programs to check, relative to $(SYSROOT)$(PREFIX)
 #   <p>_STACK       the $STACK: cookie the programs must carry (empty: none)
-#   <p>_STACK_VAR   also define __stack (ixemul extends the stack at the start; for
-#                   programs a vfork + exec parent starts, which ignore the cookie)
+#   <p>_STACK_VAR   also define __stack (ixemul extends the stack at the start). On whenever
+#                   <p>_STACK is set: a vfork + exec parent and the AmigaDOS Shell ignore the
+#                   cookie, and sed on ixemul's default 16384 bytes wrote into ixemul.library
 #   <p>_LIBS        extra libraries before -lixcompat
 #   <p>_LICENSE     for SOURCES.txt
 #   <p>_CHECK_SH_BIN  host program (relative to the host install) handed to every pkgs/<p>/check/*.sh
@@ -114,6 +115,7 @@ define PKG_RULES
 $(1)_SRC  ?= $(SRC)/$(1)
 $(1)_OBJ  ?= $(OBJ)/$(1)
 $(1)_HOBJ ?= $(HOSTB)/$(1)
+$(1)_STACK_VAR ?= $$($(1)_STACK)
 $(1)_ARCHIVE ?= $(DL)/$$(notdir $$($(1)_URL))
 $(1)_CONFIGURE_CMD ?= $$(if $$($(1)_CMAKE),cd $$($(1)_OBJ) && $$(call CMAKE_M68K,$(1)) $$($(1)_CONFIGURE) $$($(1)_SRC),\
 	cd $$($(1)_OBJ) && $$(call M68K_ENV,$(1)) $$($(1)_ENV) $$($(1)_SRC)/configure \
